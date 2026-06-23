@@ -100,7 +100,7 @@ export async function getTripBalances(tripId: string) {
     });
 
     const userNames: { [id: string]: { name: string; username: string } } = {};
-    members.forEach((m) => {
+    members.forEach((m: any) => {
       userNames[m.userId] = {
         name: m.user.profile?.fullName || m.user.username,
         username: m.user.username,
@@ -118,7 +118,7 @@ export async function getTripBalances(tripId: string) {
     // 3. Calculate net balances
     // Let balance[A] = net amount A is owed (+ positive) or owes (- negative)
     const balances: { [userId: string]: number } = {};
-    members.forEach((m) => {
+    members.forEach((m: any) => {
       balances[m.userId] = 0;
     });
 
