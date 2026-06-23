@@ -1,0 +1,273 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum TripStatus {
+  OPEN
+  CLOSED
+}
+
+enum MemberStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum NotificationType {
+  NEW_MATCH
+  NEW_MESSAGE
+  TRIP_REQUEST
+  TRIP_APPROVED
+  REVIEW_RECEIVED
+}
+
+enum ReportStatus {
+  PENDING
+  RESOLVED
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  username      String         @unique
+  passwordHash  String
+  role          Role           @default(USER)
+  isBanned      Boolean        @default(false)
+  isVerified    Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  profile       Profile?
+  tripsOrganized Trip[]        @relation("Organizer")
+  tripsJoined   TripMember[]
+  sentMessages  Message[]
+  reviewsLeft   Review[]       @relation("Reviewer")
+  reviewsRecd   Review[]       @relation("Reviewee")
+  ratingsLeft   Rating[]       @relation("RatingLeft")
+  ratingsRecd   Rating[]       @relation("RatingReceived")
+  notifications Notification[]
+  reportsLeft   Report[]       @relation("Reporter")
+  reportsRecd   Report[]       @relation("ReportedUser")
+  blockedUsers  Block[]        @relation("Blocker")
+  blockedBy     Block[]        @relation("Blocked")
+  expensesPaid  Expense[]
+  expenseSplits ExpenseSplit[]
+  matchesSource Match[]        @relation("MatchUser1")
+  matchesTarget Match[]        @relation("MatchUser2")
+  convMembers   ConversationMember[]
+  interests     UserInterest[]
+}
+
+model Profile {
+  id             String         @id @default(uuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fullName       String
+  bio            String?        @db.Text
+  age            Int?
+  gender         String?
+  country        String?
+  city           String?
+  travelStyle    String?        // e.g. "Budget", "Luxury", "Backpacking"
+  budgetRange    String?        // e.g. "Low", "Medium", "High"
+  profilePicture String?        // URL to image
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+}
+
+model Interest {
+  id             String          @id @default(uuid())
+  name           String          @unique // e.g. Trekking, Backpacking
+  userInterests  UserInterest[]
+  tripInterests  TripInterest[]
+}
+
+model UserInterest {
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interestId String
+  interest   Interest @relation(fields: [interestId], references: [id], onDelete: Cascade)
+
+  @@id([userId, interestId])
+}
+
+model Trip {
+  id           String         @id @default(uuid())
+  organizerId  String
+  organizer    User           @relation("Organizer", fields: [organizerId], references: [id], onDelete: Cascade)
+  destination  String
+  country      String
+  startDate    DateTime
+  endDate      DateTime
+  budget       Float
+  description  String         @db.Text
+  maxGroupSize Int
+  tripType     String         @default("Backpacking") // Solo, Backpacking, Adventure, Luxury, Weekend, Family
+  status       TripStatus     @default(OPEN)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  members      TripMember[]
+  interests    TripInterest[]
+  expenses     Expense[]
+  reviews      Review[]       // Reviews linked to this trip
+  reports      Report[]
+}
+
+model TripInterest {
+  tripId     String
+  trip       Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  interestId String
+  interest   Interest @relation(fields: [interestId], references: [id], onDelete: Cascade)
+
+  @@id([tripId, interestId])
+}
+
+model TripMember {
+  id        String       @id @default(uuid())
+  tripId    String
+  trip      Trip         @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status    MemberStatus @default(PENDING)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@unique([tripId, userId])
+}
+
+model Conversation {
+  id           String               @id @default(uuid())
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  messages     Message[]
+  members      ConversationMember[]
+}
+
+model ConversationMember {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@unique([conversationId, userId])
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  content        String       @db.Text
+  isRead         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+}
+
+model Review {
+  id          String   @id @default(uuid())
+  reviewerId  String
+  reviewer    User     @relation("Reviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  revieweeId  String
+  reviewee    User     @relation("Reviewee", fields: [revieweeId], references: [id], onDelete: Cascade)
+  tripId      String
+  trip        Trip     @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  rating      Int      // 1-5
+  content     String   @db.Text
+  createdAt   DateTime @default(now())
+
+  @@unique([reviewerId, revieweeId, tripId])
+}
+
+model Rating {
+  id            String   @id @default(uuid())
+  raterId       String
+  rater         User     @relation("RatingLeft", fields: [raterId], references: [id], onDelete: Cascade)
+  rateeId       String
+  ratee         User     @relation("RatingReceived", fields: [rateeId], references: [id], onDelete: Cascade)
+  score         Int      // 1 to 5
+  createdAt     DateTime @default(now())
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  content   String
+  link      String?          // Redirect link on click
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+}
+
+model Report {
+  id             String       @id @default(uuid())
+  reporterId     String
+  reporter       User         @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUserId String
+  reportedUser   User         @relation("ReportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  tripId         String?
+  trip           Trip?        @relation(fields: [tripId], references: [id], onDelete: SetNull)
+  reason         String       @db.Text
+  status         ReportStatus @default(PENDING)
+  createdAt      DateTime     @default(now())
+}
+
+model Block {
+  id         String   @id @default(uuid())
+  blockerId  String
+  blocker    User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId  String
+  blocked    User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+}
+
+model Expense {
+  id          String         @id @default(uuid())
+  tripId      String
+  trip        Trip           @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  description String
+  amount      Float
+  paidById    String
+  paidBy      User           @relation(fields: [paidById], references: [id], onDelete: Cascade)
+  createdAt   DateTime       @default(now())
+  splits      ExpenseSplit[]
+}
+
+model ExpenseSplit {
+  id        String   @id @default(uuid())
+  expenseId String
+  expense   Expense  @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Float
+  isPaid    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@unique([expenseId, userId])
+}
+
+model Match {
+  id         String   @id @default(uuid())
+  user1Id    String
+  user1      User     @relation("MatchUser1", fields: [user1Id], references: [id], onDelete: Cascade)
+  user2Id    String
+  user2      User     @relation("MatchUser2", fields: [user2Id], references: [id], onDelete: Cascade)
+  score      Float    // Compatibility Score (0 to 100)
+  reasons    String   @db.Text // JSON string of reasons
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([user1Id, user2Id])
+}
